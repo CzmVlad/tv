@@ -1,0 +1,224 @@
+/* Meniu TV - ruleaza direct pe televizor (Vestel MB130, Chromium 53). Fara chei sau date personale. */
+(function () {
+  'use strict';
+
+  // ---------- setari salvate pe TV ----------
+  var DEF = { bg: 'p:11.jpg', rotate: 'off', accent: '#aeb8cc', order: [], hidden: [], preview: false, jf: '' };
+  function load() {
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem('tvmenu') || '{}') || {}; } catch (e) { c = {}; }
+    for (var k in DEF) if (!(k in c)) c[k] = DEF[k];
+    return c;
+  }
+  var CFG = load();
+  function save() { try { localStorage.setItem('tvmenu', JSON.stringify(CFG)); } catch (e) {} }
+
+  // adresa Jellyfin se seteaza o singura data, local: index.html#jf=192.168.x.x:8096
+  (function () {
+    var m = /[#&]jf=([^&]+)/.exec(location.hash);
+    if (m) { CFG.jf = decodeURIComponent(m[1]); save(); history.replaceState(null, '', location.pathname); }
+  })();
+
+  // ---------- fundaluri ----------
+  var PHOTOS = [];
+  for (var i = 1; i <= 24; i++) PHOTOS.push('p:' + (i < 10 ? '0' : '') + i + '.jpg');
+  var GRADS = [];
+  for (i = 1; i <= 8; i++) GRADS.push('g:g' + i + '.jpg');
+  var ALLBG = PHOTOS.concat(GRADS);
+  var ROOT = '/';
+  function bgUrl(id) { var p = id.split(':'); return ROOT + (p[0] === 'g' ? 'bg/gen/' : 'bg/photos/') + p[1]; }
+
+  // ---------- placile ----------
+  var TILES = [
+    { id: 'movies', name: 'Filme', icon: '▶', color: '#7b4fd1' },
+    { id: 'youtube', name: 'YouTube', icon: '▶', color: '#c4302b' },
+    { id: 'netflix', name: 'Netflix', icon: 'N', color: '#b20710' },
+    { id: 'tvlive', name: 'TV live', icon: '▣', color: '#1e8c5a' },
+    { id: 'settings', name: 'Setari', icon: '⚙', color: '#4a5568' }
+  ];
+  function visibleTiles() {
+    var byId = {}, out = [], j;
+    for (j = 0; j < TILES.length; j++) byId[TILES[j].id] = TILES[j];
+    for (j = 0; j < CFG.order.length; j++) if (byId[CFG.order[j]]) { out.push(byId[CFG.order[j]]); delete byId[CFG.order[j]]; }
+    for (j = 0; j < TILES.length; j++) if (byId[TILES[j].id]) out.push(TILES[j]);
+    return out.filter(function (t) { return t.id === 'settings' || CFG.hidden.indexOf(t.id) < 0; });
+  }
+
+  // ---------- actiuni TV ----------
+  function msg(s, ms) {
+    var m = document.getElementById('msg'); m.textContent = s;
+    clearTimeout(msg.t); msg.t = setTimeout(function () { m.textContent = ''; }, ms || 4000);
+  }
+  function dial(app, fallback) {
+    // cerere "simpla" catre serverul DIAL al televizorului; raspunsul nu conteaza
+    try {
+      var x = new XMLHttpRequest();
+      x.open('POST', 'http://localhost:56789/apps/' + app, true);
+      x.setRequestHeader('Content-Type', 'text/plain');
+      x.timeout = 4000;
+      x.send('');
+      msg('Pornesc ' + app + '...');
+    } catch (e) { if (fallback) location.href = fallback; }
+  }
+  function exitToTv() {
+    stopPreview();
+    try { if (window.SmartTvA_API && SmartTvA_API.exit) { SmartTvA_API.exit(); return; } } catch (e) {}
+    msg('Iesirea la TV nu e disponibila; apasa EXIT pe telecomanda.');
+  }
+  var SLEEP = [
+    { label: 'Oprit', key: 'SLEEP_TIMER_OFF', min: 0 },
+    { label: '30 min', key: 'SLEEP_TIMER_30_MIN', min: 30 },
+    { label: '60 min', key: 'SLEEP_TIMER_60_MIN', min: 60 },
+    { label: '90 min', key: 'SLEEP_TIMER_90_MIN', min: 90 },
+    { label: '120 min', key: 'SLEEP_TIMER_120_MIN', min: 120 }
+  ];
+  function setSleep(s) {
+    try {
+      var ok = PowerSettings.setSleepTimer(PowerSettings[s.key]);
+      var until = s.min ? Date.now() + s.min * 60000 : 0;
+      localStorage.setItem('tvsleep', String(until));
+      msg(s.min ? 'Televizorul se opreste in ' + s.min + ' minute' : 'Sleep timer oprit');
+      return ok;
+    } catch (e) { msg('Sleep timer indisponibil: ' + e); }
+  }
+  function sleepLeft() {
+    var u = +localStorage.getItem('tvsleep') || 0, l = u - Date.now();
+    return l > 0 ? Math.ceil(l / 60000) : 0;
+  }
+
+  // ---------- preview TV live ----------
+  var vb = null;
+  function startPreview() {
+    if (vb) return;
+    var box = document.getElementById('pv');
+    try {
+      vb = oipfObjectFactory.createVideoBroadcastObject();
+      vb.style.width = '100%'; vb.style.height = '100%';
+      box.appendChild(vb); box.style.display = 'block';
+      vb.bindToCurrentChannel();
+    } catch (e) { msg('Preview indisponibil'); stopPreview(); }
+  }
+  function stopPreview() {
+    var box = document.getElementById('pv');
+    if (vb) { try { vb.stop(); } catch (e) {} try { box.removeChild(vb); } catch (e) {} vb = null; }
+    box.style.display = 'none';
+  }
+
+  // ---------- ecrane ----------
+  var screen = 'main', sel = 0, els = [], items = [];
+  var grid = document.getElementById('grid'), panel = document.getElementById('panel');
+
+  function paintTiles() {
+    var vt = visibleTiles(); grid.innerHTML = ''; els = [];
+    for (var j = 0; j < vt.length; j++) {
+      var d = document.createElement('div'); d.className = 't';
+      d.innerHTML = '<div class="bar" style="background:' + vt[j].color + '"></div><div class="i">' + vt[j].icon + '</div>' + vt[j].name;
+      grid.appendChild(d); els.push(d);
+    }
+    if (sel >= els.length) sel = 0;
+    focusTile();
+    return vt;
+  }
+  function focusTile() {
+    for (var j = 0; j < els.length; j++) { els[j].className = 't'; els[j].style.background = ''; }
+    if (els[sel]) { els[sel].className = 't on'; els[sel].style.background = CFG.accent; }
+  }
+  function openTile(t) {
+    if (t.id === 'youtube') dial('YouTube', 'https://www.youtube.com/tv');
+    else if (t.id === 'netflix') dial('Netflix', 'http://www.portaltv.tv/swf/netflix/netflix.swf');
+    else if (t.id === 'tvlive') exitToTv();
+    else if (t.id === 'settings') showSettings();
+    else if (t.id === 'movies') {
+      if (CFG.jf) location.href = 'http://' + CFG.jf + '/media.html';
+      else msg('Filmele nu sunt configurate pe acest televizor.');
+    }
+  }
+
+  // setari: lista verticala de randuri, fiecare cu optiuni stanga/dreapta
+  function rows() {
+    var bgIdx = ALLBG.indexOf(CFG.bg); if (bgIdx < 0) bgIdx = 0;
+    var left = sleepLeft();
+    return [
+      { label: 'Sleep timer', value: left ? 'mai sunt ~' + left + ' min' : 'oprit', opts: SLEEP.map(function (s) { return s.label; }),
+        run: function (k) { setSleep(SLEEP[k]); } },
+      { label: 'Setari complete TV', value: 'imagine, sunet, retea...', run: function () { location.href = 'browser://localTV/settings'; } },
+      { label: 'Preview TV live in colt', value: CFG.preview ? 'pornit' : 'oprit',
+        run: function () { CFG.preview = !CFG.preview; save(); if (CFG.preview) startPreview(); else stopPreview(); } },
+      { label: 'Fundal', value: (bgIdx + 1) + ' / ' + ALLBG.length, lr: function (d) { CFG.bg = ALLBG[(bgIdx + d + ALLBG.length) % ALLBG.length]; save(); applyBg(); } },
+      { label: 'Fundal care se schimba singur', value: CFG.rotate === 'on' ? 'da' : 'nu', run: function () { CFG.rotate = CFG.rotate === 'on' ? 'off' : 'on'; save(); } },
+      { label: 'Culoare evidentiere', value: CFG.accent, lr: function (d) {
+          var A = ['#aeb8cc', '#4aa8ff', '#e0a030', '#4fd18b', '#d14f7b', '#ffffff'];
+          var k = A.indexOf(CFG.accent); CFG.accent = A[(k + d + A.length) % A.length]; save(); } },
+      { label: 'Inapoi la meniu', value: '', run: function () { showMain(); } }
+    ];
+  }
+  var sub = -1; // index optiune in randul curent (pentru sleep)
+  function paintSettings() {
+    items = rows(); var h = '<div class="ph">Setari</div>';
+    for (var j = 0; j < items.length; j++) {
+      var it = items[j], on = j === sel;
+      h += '<div class="row' + (on ? ' on' : '') + '"' + (on ? ' style="border-color:' + CFG.accent + '"' : '') + '><span class="rl">' + it.label + '</span><span class="rv">' + it.value + '</span>';
+      if (it.opts && on) {
+        h += '<div class="opts">';
+        for (var o = 0; o < it.opts.length; o++) h += '<span class="op' + (o === sub ? ' on' : '') + '"' + (o === sub ? ' style="background:' + CFG.accent + ';color:#000"' : '') + '>' + it.opts[o] + '</span>';
+        h += '</div>';
+      }
+      h += '</div>';
+    }
+    panel.innerHTML = h;
+  }
+  function showSettings() { screen = 'settings'; sel = 0; sub = 0; grid.style.display = 'none'; panel.style.display = 'block'; paintSettings(); }
+  function showMain() { screen = 'main'; sel = 0; panel.style.display = 'none'; grid.style.display = 'block'; paintTiles(); }
+
+  // ---------- fundal + ceas ----------
+  var im = document.getElementById('bg');
+  function applyBg() { im.className = ''; im.onload = function () { im.className = 'on'; }; im.src = bgUrl(CFG.bg); }
+  var DAYS = ['duminica', 'luni', 'marti', 'miercuri', 'joi', 'vineri', 'sambata'],
+      MON = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  var lastRotate = Date.now();
+  function tick() {
+    var d = new Date(), h = d.getHours();
+    document.getElementById('clock').textContent = p2(h) + ':' + p2(d.getMinutes());
+    document.getElementById('hi').textContent = h < 5 ? 'Noapte buna' : h < 12 ? 'Buna dimineata' : h < 18 ? 'Buna ziua' : 'Buna seara';
+    document.getElementById('date').textContent = DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear();
+    var l = sleepLeft(); document.getElementById('sleep').textContent = l ? 'Sleep: ' + l + ' min' : '';
+    if (CFG.rotate === 'on' && Date.now() - lastRotate > 15 * 60000) {
+      lastRotate = Date.now(); var k = PHOTOS.indexOf(CFG.bg); CFG.bg = PHOTOS[(k + 1) % PHOTOS.length]; save(); applyBg();
+    }
+  }
+
+  // ---------- taste ----------
+  function key(e) {
+    var k = e.keyCode, handled = true;
+    if (screen === 'main') {
+      var vt = visibleTiles();
+      if (k === 37) sel = (sel + vt.length - 1) % vt.length;
+      else if (k === 39) sel = (sel + 1) % vt.length;
+      else if (k === 13) openTile(vt[sel]);
+      else if (k >= 49 && k <= 57 && k - 49 < vt.length) { sel = k - 49; focusTile(); openTile(vt[sel]); }
+      else if (k === 8 || k === 27 || k === 461 || k === 10009) exitToTv();
+      else handled = false;
+      if (handled) focusTile();
+    } else {
+      var it = items[sel];
+      if (k === 38) { sel = (sel + items.length - 1) % items.length; sub = 0; }
+      else if (k === 40) { sel = (sel + 1) % items.length; sub = 0; }
+      else if (k === 37 || k === 39) {
+        var d = k === 39 ? 1 : -1;
+        if (it.opts) sub = (sub + d + it.opts.length) % it.opts.length; else if (it.lr) it.lr(d);
+      } else if (k === 13) { if (it.opts) it.run(sub); else if (it.run) it.run(); else if (it.lr) it.lr(1); }
+      else if (k === 8 || k === 27 || k === 461 || k === 10009) showMain();
+      else handled = false;
+      if (handled && screen === 'settings') paintSettings();
+    }
+    if (handled) { e.preventDefault(); e.stopPropagation(); }
+  }
+  window.addEventListener('keydown', key, true);
+
+  // ---------- start ----------
+  applyBg(); tick(); setInterval(tick, 10000); showMain();
+  if (CFG.preview) startPreview();
+  window.addEventListener('pagehide', stopPreview);
+  window.__tvmenu = { cfg: CFG, setSleep: setSleep, exitToTv: exitToTv, dial: dial, startPreview: startPreview, stopPreview: stopPreview };
+})();

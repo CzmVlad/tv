@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Test API TV</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#0b1224;color:#fff;font-family:Arial,sans-serif;overflow:hidden}
+h1{position:absolute;left:80px;top:40px;margin:0;font-size:40px}
+#list{position:absolute;left:80px;top:120px;font-size:30px;line-height:52px}
+#log{position:absolute;left:900px;top:120px;width:900px;height:860px;font-size:22px;line-height:32px;color:#cfe;white-space:pre-wrap;overflow:hidden}
+#pv{position:absolute;right:60px;bottom:60px;width:480px;height:270px;border:3px solid #fff;display:none}
+</style></head><body>
+<h1>Test functii TV &mdash; apasa cifra, apoi spune ce s-a intamplat</h1>
+<div id="list">
+1 &nbsp;Sleep timer 30 min<br>
+2 &nbsp;Sleep timer OPRIT<br>
+3 &nbsp;Deschide Setari TV (browser://localTV/settings)<br>
+4 &nbsp;Iesire la TV live (SmartTvA_API.exit)<br>
+5 &nbsp;Porneste YouTube (DIAL local)<br>
+6 &nbsp;Porneste Netflix (DIAL local)<br>
+7 &nbsp;Porneste Netflix (adresa portalului)<br>
+8 &nbsp;Preview TV live in colt<br>
+9 &nbsp;Opreste preview<br>
+0 &nbsp;Citeste volumul
+</div>
+<div id="log"></div>
+<script>
+var LOG=document.getElementById('log'), vb=null;
+function log(s){LOG.textContent=(new Date().toTimeString().slice(0,8))+'  '+s+'\n'+LOG.textContent;window.__apitestLog=(window.__apitestLog||[]);window.__apitestLog.push(s);}
+function tryit(name,fn){try{var r=fn();log(name+' -> '+(r===undefined?'ok (fara raspuns)':JSON.stringify(r)));}catch(e){log(name+' -> EROARE '+e);}}
+function dial(app){var x=new XMLHttpRequest();x.open('POST','http://localhost:56789/apps/'+app);x.setRequestHeader('Content-Type','text/plain');
+ x.onreadystatechange=function(){if(x.readyState===4)log('DIAL '+app+' status '+x.status);};x.send('');log('DIAL '+app+' trimis');}
+var T={
+ 49:function(){tryit('sleep 30',function(){return PowerSettings.setSleepTimer(PowerSettings.SLEEP_TIMER_30_MIN);});},
+ 50:function(){tryit('sleep off',function(){return PowerSettings.setSleepTimer(PowerSettings.SLEEP_TIMER_OFF);});},
+ 51:function(){log('setari...');location.href='browser://localTV/settings';},
+ 52:function(){tryit('exit',function(){return SmartTvA_API.exit();});},
+ 53:function(){dial('YouTube');},
+ 54:function(){dial('Netflix');},
+ 55:function(){log('netflix swf...');location.href='http://www.portaltv.tv/swf/netflix/netflix.swf';},
+ 56:function(){tryit('preview',function(){var p=document.getElementById('pv');p.style.display='block';
+   if(!vb){vb=oipfObjectFactory.createVideoBroadcastObject();vb.style.width='100%';vb.style.height='100%';p.appendChild(vb);}
+   vb.onPlayStateChange=function(s,err){log('preview stare '+s+(err!==undefined?' err '+err:''));};
+   vb.bindToCurrentChannel();return 'bind cerut';});},
+ 57:function(){tryit('stop preview',function(){if(vb){try{vb.stop();}catch(e){} vb.parentNode.removeChild(vb);vb=null;}document.getElementById('pv').style.display='none';});},
+ 48:function(){tryit('volum',function(){return SoundSettings.getVolumeLevel()+' / '+SoundSettings.getMaxVolumeLevel();});}
+};
+window.addEventListener('keydown',function(e){if(T[e.keyCode]){T[e.keyCode]();e.preventDefault();}},true);
+log('pregatit. PowerSettings: '+typeof window.PowerSettings+', SmartTvA_API: '+typeof window.SmartTvA_API);
+</script></body></html>
