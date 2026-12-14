@@ -66,14 +66,15 @@
   }
   function exitToTv() {
     stopPreview();
-    var o = null;
-    try { o = ensurePref(); } catch (e) {}
-    if (o) {
-      // pe acest televizor exitfromportal e o proprietate: citirea ei executa iesirea (nu se apeleaza ca functie)
-      try { var x = o.exitfromportal; if (typeof x !== 'undefined') { if (typeof x === 'function') x.call(o); return; } } catch (e1) {}
-    }
-    try { if (window.SmartTvA_API && SmartTvA_API.exit) { SmartTvA_API.exit(); return; } } catch (e2) {}
-    msg('Iesirea la TV nu e disponibila; apasa EXIT pe telecomanda.');
+    var tried = [];
+    // 1) ca portalul Vestel: tvPrefObj.exitfromportal (pe acest model e proprietate numerica, deci de obicei nu face nimic)
+    try { var o = ensurePref(), x = o.exitfromportal; tried.push('pref:' + typeof x); if (typeof x === 'function') { x.call(o); return; } } catch (e1) { tried.push('pref:err'); }
+    // 2) functia documentata de Vestel pentru iesirea din aplicatie
+    try { if (window.SmartTvA_API && SmartTvA_API.exit) { tried.push('smart'); SmartTvA_API.exit(); } } catch (e2) { tried.push('smart:err'); }
+    // 3) inchiderea ferestrei browserului
+    setTimeout(function () { try { window.close(); } catch (e3) {} }, 400);
+    // daca suntem inca aici dupa 1.5 s, spune ce s-a incercat
+    setTimeout(function () { msg('Iesirea la TV nu a reusit (' + tried.join(', ') + '). Apasa EXIT pe telecomanda.', 8000); }, 1500);
   }
   var SLEEP = [
     { label: 'Oprit', key: 'SLEEP_TIMER_OFF', min: 0 },
