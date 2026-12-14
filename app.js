@@ -34,6 +34,7 @@
     { id: 'youtube', name: 'YouTube', icon: '▶', color: '#c4302b' },
     { id: 'netflix', name: 'Netflix', icon: 'N', color: '#b20710' },
     { id: 'tvlive', name: 'TV live', icon: '▣', color: '#1e8c5a' },
+    { id: 'browser', name: 'Browser', icon: '\u25CE', color: '#3a7bd5' },
     { id: 'settings', name: 'Setari', icon: '⚙', color: '#4a5568' }
   ];
   function visibleTiles() {
@@ -49,20 +50,24 @@
     var m = document.getElementById('msg'); m.textContent = s;
     clearTimeout(msg.t); msg.t = setTimeout(function () { m.textContent = ''; }, ms || 4000);
   }
-  function dial(app, fallback) {
-    // cerere "simpla" catre serverul DIAL al televizorului; raspunsul nu conteaza
-    try {
-      var x = new XMLHttpRequest();
-      x.open('POST', 'http://localhost:56789/apps/' + app, true);
-      x.setRequestHeader('Content-Type', 'text/plain');
-      x.timeout = 4000;
-      x.send('');
-      msg('Pornesc ' + app + '...');
-    } catch (e) { if (fallback) location.href = fallback; }
+  function go(url, label) {
+    // acelasi mecanism ca portalul Vestel: simpla navigare; televizorul recunoaste adresele speciale
+    msg((label || 'Se deschide') + '...');
+    setTimeout(function () { location.href = url; }, 50);
+  }
+  function ensurePref() {
+    var o = document.getElementById('tvPrefObj');
+    if (!o) {
+      o = document.createElement('object'); o.type = 'tvpreferencesstatus'; o.id = 'tvPrefObj';
+      o.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;visibility:hidden';
+      document.body.appendChild(o);
+    }
+    return o;
   }
   function exitToTv() {
     stopPreview();
-    try { if (window.SmartTvA_API && SmartTvA_API.exit) { SmartTvA_API.exit(); return; } } catch (e) {}
+    try { ensurePref().exitfromportal(); return; } catch (e) {}
+    try { if (window.SmartTvA_API && SmartTvA_API.exit) { SmartTvA_API.exit(); return; } } catch (e2) {}
     msg('Iesirea la TV nu e disponibila; apasa EXIT pe telecomanda.');
   }
   var SLEEP = [
@@ -124,8 +129,9 @@
     if (els[sel]) { els[sel].className = 't on'; els[sel].style.background = CFG.accent; }
   }
   function openTile(t) {
-    if (t.id === 'youtube') dial('YouTube', 'https://www.youtube.com/tv');
-    else if (t.id === 'netflix') dial('Netflix', 'http://www.portaltv.tv/swf/netflix/netflix.swf');
+    if (t.id === 'youtube') go('https://www.youtube.com/tv', 'Pornesc YouTube');
+    else if (t.id === 'netflix') go('http://www.portaltv.tv/swf/netflix/netflix.swf', 'Pornesc Netflix');
+    else if (t.id === 'browser') go('browser://open', 'Deschid browserul');
     else if (t.id === 'tvlive') exitToTv();
     else if (t.id === 'settings') showSettings();
     else if (t.id === 'movies') {
@@ -217,8 +223,8 @@
   window.addEventListener('keydown', key, true);
 
   // ---------- start ----------
-  applyBg(); tick(); setInterval(tick, 10000); showMain();
+  applyBg(); tick(); setInterval(tick, 10000); showMain(); try { ensurePref(); } catch (e) {}
   if (CFG.preview) startPreview();
   window.addEventListener('pagehide', stopPreview);
-  window.__tvmenu = { cfg: CFG, setSleep: setSleep, exitToTv: exitToTv, dial: dial, startPreview: startPreview, stopPreview: stopPreview };
+  window.__tvmenu = { cfg: CFG, setSleep: setSleep, exitToTv: exitToTv, go: go, startPreview: startPreview, stopPreview: stopPreview };
 })();
