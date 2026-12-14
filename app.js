@@ -76,6 +76,17 @@
     // daca suntem inca aici dupa 1.5 s, spune ce s-a incercat
     setTimeout(function () { msg('Iesirea la TV nu a reusit (' + tried.join(', ') + '). Apasa EXIT pe telecomanda.', 8000); }, 1500);
   }
+  function getAutoOff() { try { return PowerSettings.getAutoTvOffMode(); } catch (e) { return -1; } }
+  function autoOffLabel() { var m = getAutoOff(); return m === 0 ? 'oprit' : m > 0 ? m + (m === 1 ? ' ora' : ' ore') + ' fara activitate' : 'indisponibil'; }
+  function setAutoOff(k) {
+    try { var ok = PowerSettings.setAutoTvOffMode(k); msg(k ? 'Oprire automata dupa ' + k + (k === 1 ? ' ora' : ' ore') + ' fara activitate' : 'Oprire automata dezactivata'); return ok; }
+    catch (e) { msg('Oprire automata indisponibila: ' + e); }
+  }
+  // indicator mic cu codul ultimei taste (pentru a descoperi butoanele telecomenzii)
+  var keyBox = document.createElement('div');
+  keyBox.style.cssText = 'position:absolute;right:40px;bottom:24px;font-size:20px;color:rgba(255,255,255,.55)';
+  document.body.appendChild(keyBox);
+  function showKey(c) { keyBox.textContent = 'tasta ' + c; clearTimeout(showKey.t); showKey.t = setTimeout(function () { keyBox.textContent = ''; }, 6000); }
   var SLEEP = [
     { label: 'Oprit', key: 'SLEEP_TIMER_OFF', min: 0 },
     { label: '30 min', key: 'SLEEP_TIMER_30_MIN', min: 30 },
@@ -151,8 +162,8 @@
     var bgIdx = ALLBG.indexOf(CFG.bg); if (bgIdx < 0) bgIdx = 0;
     var left = sleepLeft();
     return [
-      { label: 'Sleep timer', value: left ? 'mai sunt ~' + left + ' min' : 'oprit', opts: SLEEP.map(function (s) { return s.label; }),
-        run: function (k) { setSleep(SLEEP[k]); } },
+      { label: 'Oprire automata TV', value: autoOffLabel(), opts: ['Oprit', '1 ora', '2 ore', '3 ore', '4 ore'],
+        run: function (k) { setAutoOff(k); } },
       { label: 'Setari complete TV', value: 'imagine, sunet, retea...', run: function () { location.href = 'browser://localTV/settings'; } },
       { label: 'Preview TV live in colt', value: CFG.preview ? 'pornit' : 'oprit',
         run: function () { CFG.preview = !CFG.preview; save(); if (CFG.preview) startPreview(); else stopPreview(); } },
@@ -203,6 +214,7 @@
   // ---------- taste ----------
   function key(e) {
     var k = e.keyCode, handled = true;
+    showKey(k);
     if (screen === 'main') {
       var vt = visibleTiles();
       if (k === 37) sel = (sel + vt.length - 1) % vt.length;
