@@ -66,7 +66,12 @@
   }
   function exitToTv() {
     stopPreview();
-    try { ensurePref().exitfromportal(); return; } catch (e) {}
+    var o = null;
+    try { o = ensurePref(); } catch (e) {}
+    if (o) {
+      // pe acest televizor exitfromportal e o proprietate: citirea ei executa iesirea (nu se apeleaza ca functie)
+      try { var x = o.exitfromportal; if (typeof x !== 'undefined') { if (typeof x === 'function') x.call(o); return; } } catch (e1) {}
+    }
     try { if (window.SmartTvA_API && SmartTvA_API.exit) { SmartTvA_API.exit(); return; } } catch (e2) {}
     msg('Iesirea la TV nu e disponibila; apasa EXIT pe telecomanda.');
   }
