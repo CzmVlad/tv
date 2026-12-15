@@ -52,7 +52,7 @@
   var queue = [], busy = false, rtt = 0;
   function xhr(method, url, body, cb, timeout) {
     var x = new XMLHttpRequest();
-    x.open(method, url, true); x.setRequestHeader('X-TV', '1'); x.timeout = timeout || 30000;
+    x.open(method, url, true); if (!BASE || qa) x.setRequestHeader('X-TV', '1'); // cross-origin fara antet = fara cerere preflight x.timeout = timeout || 30000;
     x.onload = function () { var j = null; try { j = JSON.parse(x.responseText); } catch (e) {} cb(x.status === 200 ? null : (x.status || 'err'), j); };
     x.onerror = x.ontimeout = function () { cb('net', null); };
     x.send(body || null);
@@ -172,22 +172,26 @@
   // Miscarea urmeaza STRICT apasarile primite: fiecare keydown (inclusiv repetarile cand tii apasat) = un pas.
   // Pasul creste cu durata seriei (accelerare); keyup e ignorat, deci nu exista alunecare sau revenire dupa eliberare.
   // Netezirea o face o tranzitie CSS scurta pe cursor, egala cu intervalul dintre repetari.
-  var run = null, repGap = 120, lastScroll = 0;
-  function startMove(dx, dy) {
-    var now = Date.now(), g;
-    if (run && run.dx === dx && run.dy === dy && (g = now - run.last) < 450) {
+  var run = null, repGap = 120, lastScroll = 0, upSeen = true;
+  // tinut apasat = repetare automata: e.repeat, sau niciun keyup de la apasarea anterioara, sau interval foarte scurt.
+  // Apasari repetate (cu keyup intre ele) = pasi mici de 16 px, fara accelerare.
+  function startMove(dx, dy, e) {
+    var now = Date.now(), g = run ? now - run.last : 1e9, rep = !!(e && e.repeat);
+    var hold = run && run.dx === dx && run.dy === dy && g < 450 && (rep || !upSeen || g < 140);
+    upSeen = false;
+    if (hold) {
       if (g > 15) repGap = repGap * 0.7 + g * 0.3;
-      run.last = now; run.n++;
+      run.last = now; run.n++; if (rep) run.r++;
     } else {
-      if (run && run.n > 2) cmd({ t: 'keylog', k: 'serie', m: run.n + ' rep ' + Math.round(repGap) + 'ms', h: true });
-      run = { dx: dx, dy: dy, t0: now, last: now, n: 0, scrolled: false, fromView: inView(), atTop: cy <= TOP + 3 };
+      if (run && run.n > 2) cmd({ t: 'keylog', k: 'serie', m: run.n + 'x/' + run.r + 'r ' + Math.round(repGap) + 'ms', h: true });
+      run = { dx: dx, dy: dy, t0: now, last: now, n: 0, r: 0, scrolled: false, fromView: inView(), atTop: cy <= TOP + 3 };
     }
     var secs = (now - run.t0) / 1000, speed = run.n === 0 ? 0 : 300 + 1400 * Math.min(Math.max(0, secs - 0.2), 1.1);
     var px = run.n === 0 ? 16 : Math.max(16, speed * Math.min(Math.max(repGap, 40), 250) / 1000);
     smooth = run.n === 0 ? 70 : Math.round(Math.min(Math.max(repGap, 40), 250));
     step(dx * px, dy * px, run.n === 0, speed || 300);
   }
-  function stopMove() {}
+  function stopMove() { upSeen = true; }
   var smooth = 70;
   function step(ddx, ddy, first, v) {
     var nx = cx + ddx, ny = cy + ddy, now = Date.now();
@@ -437,7 +441,7 @@
       else if (k === 404) { closePanel(); openTabs(); } else if (k === 405) { closePanel(); openFav(); } else if (k === 406) { closePanel(); openMenu(); }
       else panelKey(k);
     } else {
-      if (DIRS[k]) startMove(DIRS[k][0], DIRS[k][1]);
+      if (DIRS[k]) startMove(DIRS[k][0], DIRS[k][1], e);
       else if (k === 13 || k === 53 || k === 101) { if (!e.repeat) click(); }
       else if (isBack(k)) goBack();
       else if (k === 33 || k === 427 || k === 50 || k === 98) scrollBy(0, 0, -1);
