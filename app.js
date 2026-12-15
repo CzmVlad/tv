@@ -13,11 +13,18 @@
   var CFG = load();
   function save() { try { localStorage.setItem('tvmenu', JSON.stringify(CFG)); } catch (e) {} }
 
-  // adresa Jellyfin se seteaza o singura data, local: index.html#jf=192.168.x.x:8096
+  // adresele serverului de acasa se seteaza o singura data, local: index.html#jf=192.168.x.x:port (optional &br=host:port pentru Browser rapid)
   (function () {
-    var m = /[#&]jf=([^&]+)/.exec(location.hash);
-    if (m) { CFG.jf = decodeURIComponent(m[1]); save(); history.replaceState(null, '', location.pathname); }
+    var m = /[#&]jf=([^&]+)/.exec(location.hash), b = /[#&]br=([^&]+)/.exec(location.hash);
+    if (m) CFG.jf = decodeURIComponent(m[1]);
+    if (b) CFG.br = decodeURIComponent(b[1]);
+    if (m || b) { save(); history.replaceState(null, '', location.pathname); }
   })();
+  // Browser rapid: ruleaza pe acelasi server ca Filmele, portul 8792 (sau adresa din #br=)
+  function fastBrowserUrl() {
+    var h = CFG.br || (CFG.jf ? CFG.jf.split(':')[0] + ':8792' : '');
+    return h ? 'http://' + h + '/?m=' + encodeURIComponent(location.href.split('#')[0]) : '';
+  }
 
   // ---------- fundaluri ----------
   var PHOTOS = [];
@@ -35,6 +42,7 @@
     { id: 'netflix', name: 'Netflix', icon: 'N', color: '#b20710' },
     { id: 'tvlive', name: 'TV live', icon: '▣', color: '#1e8c5a' },
     { id: 'browser', name: 'Browser', icon: '\u25CE', color: '#3a7bd5' },
+    { id: 'fastweb', name: 'Browser rapid', icon: '\u00BB', color: '#1a73e8' },
     { id: 'settings', name: 'Setari', icon: '⚙', color: '#4a5568' }
   ];
   function visibleTiles() {
@@ -149,6 +157,10 @@
     if (t.id === 'youtube') go('https://www.youtube.com/tv', 'Pornesc YouTube');
     else if (t.id === 'netflix') go('http://www.portaltv.tv/swf/netflix/netflix.swf', 'Pornesc Netflix');
     else if (t.id === 'browser') go('browser://open', 'Deschid browserul');
+    else if (t.id === 'fastweb') {
+      var fu = fastBrowserUrl();
+      if (fu) go(fu, 'Pornesc browserul rapid'); else msg('Browserul rapid nu este configurat pe acest televizor.');
+    }
     else if (t.id === 'tvlive') exitToTv();
     else if (t.id === 'settings') showSettings();
     else if (t.id === 'movies') {
