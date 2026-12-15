@@ -1,33 +1,11 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Meniu TV</title>
-<style>
-html,body{margin:0;width:100%;height:100%;background:#0b1224;color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
-#bgp{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;transition:opacity .7s}
-#bgp.on{opacity:1}
-#hi{position:absolute;left:96px;top:64px;font-size:26px;color:rgba(255,255,255,.75);letter-spacing:1px}
-#clock{position:absolute;left:92px;top:96px;font-size:104px;font-weight:200;line-height:110px}
-#date{position:absolute;left:96px;top:216px;font-size:28px;color:rgba(255,255,255,.8)}
-#sleep{position:absolute;left:96px;top:260px;font-size:24px;color:#ffd27a}
-#grid{position:absolute;left:96px;top:366px;width:1200px;white-space:nowrap;font-size:0}
-.t{display:inline-block;vertical-align:top;width:148px;height:196px;margin-right:16px;border-radius:20px;text-align:center;box-sizing:border-box;padding-top:48px;font-size:23px;font-weight:bold;border:4px solid rgba(255,255,255,.16);background:rgba(8,12,26,.55);position:relative;overflow:hidden;white-space:normal;line-height:26px}
-.t .bar{position:absolute;left:0;top:0;width:100%;height:6px}
-.t.on{border-color:#fff}
-.i{font-size:60px;line-height:70px;margin-bottom:14px}
-#panel{display:none;position:absolute;left:96px;top:276px;width:1000px;background:rgba(8,12,26,.82);border-radius:20px;padding:18px 32px}
-.more{font-size:18px;line-height:20px;height:20px;text-align:center;color:rgba(255,255,255,.6)}
-.ph{font-size:30px;font-weight:bold;margin-bottom:4px}
-.row{font-size:24px;padding:8px 18px;margin:4px 0;border:3px solid transparent;border-radius:12px}
-.row.on{background:rgba(255,255,255,.08)}
-.rl{display:inline-block;width:520px}.rv{color:rgba(255,255,255,.7)}
-.opts{margin-top:10px}.op{display:inline-block;padding:6px 16px;margin-right:10px;border-radius:8px;background:rgba(255,255,255,.12);font-size:24px}
-#hint{position:absolute;left:96px;bottom:56px;font-size:22px;color:rgba(255,255,255,.7)}
-#msg{position:absolute;right:64px;top:72px;font-size:24px;color:rgba(255,255,255,.9);max-width:300px;text-align:right}
-#pvf{display:none;position:absolute;left:497px;top:61px;width:326px;height:186px;border:3px solid rgba(255,255,255,.7)}
-#pv{position:absolute;left:500px;top:64px;width:320px;height:180px;margin:0;padding:0;border:0}
-</style></head><body>
-<div id="bgp"></div>
-<div id="hi"></div><div id="clock"></div><div id="date"></div><div id="sleep"></div><div id="msg"></div>
-<div id="grid"></div><div id="panel"></div><div id="pvf"></div>
-<div id="hint">&#9668; &#9658; alegi &nbsp; OK deschide &nbsp; 1-7 direct &nbsp; Back = TV live</div>
-<script src="/app.js?v=8"></script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
+<style>html,body{margin:0;background:#0b1224}</style>
+
+</head><body>
+<script>
+/* pagina aceasta ramane mereu la fel; tot ce se schimba (stil, meniu) se incarca proaspat la fiecare deschidere */
+(function(){var t=new Date().getTime();document.write('<link rel="stylesheet" href="/menu.css?t='+t+'"><'+'script src="/app.js?t='+t+'"><'+'/script>');})();
+</script>
 </body></html>

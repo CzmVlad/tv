@@ -1,6 +1,11 @@
 /* Meniu TV - ruleaza direct pe televizor (Vestel MB130, Chromium 53). Fara chei sau date personale. */
 (function () {
   'use strict';
+  var VERSION = 'v9';
+  document.body.insertAdjacentHTML('beforeend', '<div id="bgp"></div><div id="hi"></div><div id="clock"></div><div id="date"></div><div id="sleep"></div><div id="msg"></div>' +
+    '<div id="grid"></div><div id="panel"></div><div id="pvf"></div><div id="ver"></div><div id="lastkey"></div>' +
+    '<div id="hint">&#9668; &#9658; alegi &nbsp; OK deschide &nbsp; 1-7 direct &nbsp; Back = TV live</div>');
+  document.getElementById('ver').textContent = VERSION;
 
   // ---------- setari salvate pe TV ----------
   var DEF = { bg: 'p:11.jpg', rotate: 'off', accent: '#aeb8cc', order: [], hidden: [], preview: false, jf: '' };
@@ -264,16 +269,29 @@
   }
 
   // ---------- taste ----------
+  function isBack(k) { return k === 8 || k === 27 || k === 461 || k === 10009 || k === 4 || k === 166; }
+  var lastDown = { k: 0, t: 0 };
+  function showLastKey(e) {
+    var k = e.keyCode; if ((k >= 37 && k <= 40) || k === 13) return;
+    var el = document.getElementById('lastkey'); el.textContent = 'tasta ' + k + (e.key ? ' (' + e.key + ')' : '') + ' / ' + e.type;
+    clearTimeout(showLastKey.t); showLastKey.t = setTimeout(function () { el.textContent = ''; }, 8000);
+  }
+  // unele telecomenzi trimit doar keyup pentru Back
+  window.addEventListener('keyup', function (e) {
+    showLastKey(e);
+    var k = e.keyCode;
+    if (isBack(k) && !(lastDown.k === k && Date.now() - lastDown.t < 1500) && screen === 'settings') { leaveSettings(); e.preventDefault(); }
+  }, true);
   function key(e) {
     var k = e.keyCode, handled = true;
-    showKey(k);
+    lastDown = { k: k, t: Date.now() }; showKey(k); showLastKey(e);
     if (screen === 'main') {
       var vt = visibleTiles();
       if (k === 37) sel = (sel + vt.length - 1) % vt.length;
       else if (k === 39) sel = (sel + 1) % vt.length;
       else if (k === 13) openTile(vt[sel]);
       else if (k >= 49 && k <= 57 && k - 49 < vt.length) { sel = k - 49; focusTile(); openTile(vt[sel]); }
-      else if (k === 8 || k === 27 || k === 461 || k === 10009) exitToTv();
+      else if (isBack(k)) exitToTv();
       else handled = false;
       if (handled) focusTile();
     } else {
@@ -284,7 +302,7 @@
         var d = k === 39 ? 1 : -1;
         if (it.opts) sub = (sub + d + it.opts.length) % it.opts.length; else if (it.lr) it.lr(d);
       } else if (k === 13) { if (it.opts) it.run(sub); else if (it.run) it.run(); else if (it.lr) it.lr(1); }
-      else if (k === 8 || k === 27 || k === 461 || k === 10009) showMain();
+      else if (isBack(k)) leaveSettings();
       else handled = false;
       if (handled && screen === 'settings') paintSettings();
     }
