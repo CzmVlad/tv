@@ -158,8 +158,8 @@
     else if (t.id === 'netflix') go('http://www.portaltv.tv/swf/netflix/netflix.swf', 'Pornesc Netflix');
     else if (t.id === 'browser') go('browser://open', 'Deschid browserul');
     else if (t.id === 'fastweb') {
-      var fu = fastBrowserUrl();
-      if (fu) go(fu, 'Pornesc browserul rapid'); else msg('Browserul rapid nu este configurat pe acest televizor.');
+      // interfata ruleaza pe aceasta adresa (aici telecomanda trimite toate tastele); paginile vin de la serverul de acasa
+      if (fastBrowserUrl()) go('/browser/', 'Pornesc browserul rapid'); else msg('Browserul rapid nu este configurat pe acest televizor.');
     }
     else if (t.id === 'tvlive') exitToTv();
     else if (t.id === 'settings') showSettings();
