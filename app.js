@@ -120,18 +120,21 @@
   var vb = null;
   function startPreview() {
     if (vb) return;
-    var box = document.getElementById('pv');
+    // obiectul video sta direct in body, fara parinte cu fundal/colturi rotunjite/overflow,
+    // altfel TV-ul nu "decupeaza" imaginea (se aude, dar ramane negru)
     try {
       vb = oipfObjectFactory.createVideoBroadcastObject();
-      vb.style.width = '100%'; vb.style.height = '100%';
-      box.appendChild(vb); box.style.display = 'block';
+      vb.id = 'pv';
+      document.body.appendChild(vb);
+      holeOn = true; layoutBg();
+      document.getElementById('pvf').style.display = 'block';
       vb.bindToCurrentChannel();
     } catch (e) { msg('Preview indisponibil'); stopPreview(); }
   }
   function stopPreview() {
-    var box = document.getElementById('pv');
-    if (vb) { try { vb.stop(); } catch (e) {} try { box.removeChild(vb); } catch (e) {} vb = null; }
-    box.style.display = 'none';
+    if (vb) { try { vb.stop(); } catch (e) {} try { vb.parentNode.removeChild(vb); } catch (e) {} vb = null; }
+    document.getElementById('pvf').style.display = 'none';
+    holeOn = false; try { layoutBg(); } catch (e2) {}
   }
 
   // ---------- ecrane ----------
@@ -177,20 +180,23 @@
       { label: 'Oprire automata TV', value: autoOffLabel(), opts: ['Oprit', '1 ora', '2 ore', '3 ore', '4 ore'],
         run: function (k) { setAutoOff(k); } },
       { label: 'Setari complete TV', value: 'imagine, sunet, retea...', run: function () { location.href = 'browser://localTV/settings'; } },
-      { label: 'Preview TV live in colt', value: CFG.preview ? 'pornit' : 'oprit',
+      { label: 'Preview TV live langa ceas', value: CFG.preview ? 'pornit' : 'oprit',
         run: function () { CFG.preview = !CFG.preview; save(); if (CFG.preview) startPreview(); else stopPreview(); } },
       { label: 'Fundal', value: (bgIdx + 1) + ' / ' + ALLBG.length, lr: function (d) { CFG.bg = ALLBG[(bgIdx + d + ALLBG.length) % ALLBG.length]; save(); applyBg(); } },
       { label: 'Fundal care se schimba singur', value: CFG.rotate === 'on' ? 'da' : 'nu', run: function () { CFG.rotate = CFG.rotate === 'on' ? 'off' : 'on'; save(); } },
       { label: 'Culoare evidentiere', value: CFG.accent, lr: function (d) {
           var A = ['#aeb8cc', '#4aa8ff', '#e0a030', '#4fd18b', '#d14f7b', '#ffffff'];
           var k = A.indexOf(CFG.accent); CFG.accent = A[(k + d + A.length) % A.length]; save(); } },
-      { label: 'Inapoi la meniu', value: '', run: function () { showMain(); } }
+      { label: 'Inapoi la meniu', value: '', run: function () { leaveSettings(); } }
     ];
   }
   var sub = -1; // index optiune in randul curent (pentru sleep)
   function paintSettings() {
     items = rows(); var h = '<div class="ph">Setari</div>';
-    for (var j = 0; j < items.length; j++) {
+    // ecranul TV are 720 px: aratam doar 5 randuri in jurul celui selectat
+    var VIS = 5, st = Math.max(0, Math.min(sel - 2, items.length - VIS)), en = Math.min(items.length, st + VIS);
+    h += '<div class="more">' + (st > 0 ? '&#9650;' : '&nbsp;') + '</div>';
+    for (var j = st; j < en; j++) {
       var it = items[j], on = j === sel;
       h += '<div class="row' + (on ? ' on' : '') + '"' + (on ? ' style="border-color:' + CFG.accent + '"' : '') + '><span class="rl">' + it.label + '</span><span class="rv">' + it.value + '</span>';
       if (it.opts && on) {
@@ -200,14 +206,48 @@
       }
       h += '</div>';
     }
+    h += '<div class="more">' + (en < items.length ? '&#9660;' : '&nbsp;') + '</div>';
     panel.innerHTML = h;
   }
-  function showSettings() { screen = 'settings'; sel = 0; sub = 0; grid.style.display = 'none'; panel.style.display = 'block'; paintSettings(); }
-  function showMain() { screen = 'main'; sel = 0; panel.style.display = 'none'; grid.style.display = 'block'; paintTiles(); }
+  function showSettings() {
+    screen = 'settings'; sel = 0; sub = 0; grid.style.display = 'none'; panel.style.display = 'block'; document.getElementById('hint').style.display = 'none'; paintSettings();
+    // tasta Back a TV-ului merge prin istoric (nu ajunge ca tasta la pagina): o intrare in plus o prinde popstate
+    try { history.pushState({ s: 'settings' }, ''); } catch (e) {}
+  }
+  function leaveSettings() {
+    if (history.state && history.state.s === 'settings') {
+      try { history.back(); } catch (e) {}
+      setTimeout(function () { if (screen === 'settings') showMain(); }, 400);
+    } else showMain();
+  }
+  window.addEventListener('popstate', function () { if (screen === 'settings') showMain(); });
+  function showMain() { screen = 'main'; sel = 0; panel.style.display = 'none'; grid.style.display = 'block'; document.getElementById('hint').style.display = 'block'; paintTiles(); }
 
   // ---------- fundal + ceas ----------
-  var im = document.getElementById('bg');
-  function applyBg() { im.className = ''; im.onload = function () { im.className = 'on'; }; im.src = bgUrl(CFG.bg); }
+  // fundalul e desenat din 4 bucati in jurul ferestrei de previzualizare: sub video nu trebuie sa fie nimic opac,
+  // altfel TV-ul pune imaginea sub pagina si se vede doar sunetul
+  var BGP = document.getElementById('bgp'), pieces = [], HOLE = { x: 500, y: 64, w: 320, h: 180 }, holeOn = false, bgSrc = '';
+  var SW = 1280, SH = 720;
+  for (var pi = 0; pi < 4; pi++) { var pd = document.createElement('div'); pd.style.position = 'absolute'; BGP.appendChild(pd); pieces.push(pd); }
+  function layoutBg() {
+    var h = HOLE, r = holeOn ? [[0, 0, SW, h.y], [0, h.y + h.h, SW, SH - h.y - h.h], [0, h.y, h.x, h.h], [h.x + h.w, h.y, SW - h.x - h.w, h.h]] : [[0, 0, SW, SH], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    var base = holeOn ? 'transparent' : '#0b1224';
+    document.documentElement.style.background = base; document.body.style.background = base;
+    for (var i = 0; i < 4; i++) {
+      var d = pieces[i], x = r[i][0], y = r[i][1], w = r[i][2], hh = r[i][3];
+      if (w <= 0 || hh <= 0) { d.style.display = 'none'; continue; }
+      d.style.display = 'block'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.width = w + 'px'; d.style.height = hh + 'px';
+      d.style.backgroundColor = '#0b1224'; d.style.backgroundRepeat = 'no-repeat';
+      d.style.backgroundSize = SW + 'px 420px, ' + SW + 'px ' + SH + 'px, ' + SW + 'px ' + SH + 'px';
+      d.style.backgroundPosition = (-x) + 'px ' + (SH - 420 - y) + 'px, ' + (-x) + 'px ' + (-y) + 'px, ' + (-x) + 'px ' + (-y) + 'px';
+      d.style.backgroundImage = 'linear-gradient(to top,rgba(6,10,24,.7),rgba(6,10,24,0)), linear-gradient(to right,rgba(6,10,24,.6) 0%,rgba(6,10,24,.3) 55%,rgba(6,10,24,.15) 100%)' + (bgSrc ? ', url(' + bgSrc + ')' : '');
+    }
+  }
+  function applyBg() {
+    var t = new Image(), src = bgUrl(CFG.bg);
+    t.onload = function () { bgSrc = src; layoutBg(); BGP.className = 'on'; };
+    t.src = src; layoutBg();
+  }
   var DAYS = ['duminica', 'luni', 'marti', 'miercuri', 'joi', 'vineri', 'sambata'],
       MON = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
   function p2(n) { return (n < 10 ? '0' : '') + n; }

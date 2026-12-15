@@ -2,10 +2,8 @@
 <html><head><meta charset="utf-8"><title>Meniu TV</title>
 <style>
 html,body{margin:0;width:100%;height:100%;background:#0b1224;color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
-#bg{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;transition:opacity .7s}
-#bg.on{opacity:1}
-#scrim{position:absolute;left:0;top:0;width:100%;height:100%;background:linear-gradient(to right,rgba(6,10,24,.6) 0%,rgba(6,10,24,.3) 55%,rgba(6,10,24,.15) 100%)}
-#scrim2{position:absolute;left:0;bottom:0;width:100%;height:420px;background:linear-gradient(to top,rgba(6,10,24,.7),rgba(6,10,24,0))}
+#bgp{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;transition:opacity .7s}
+#bgp.on{opacity:1}
 #hi{position:absolute;left:96px;top:64px;font-size:26px;color:rgba(255,255,255,.75);letter-spacing:1px}
 #clock{position:absolute;left:92px;top:96px;font-size:104px;font-weight:200;line-height:110px}
 #date{position:absolute;left:96px;top:216px;font-size:28px;color:rgba(255,255,255,.8)}
@@ -15,19 +13,21 @@ html,body{margin:0;width:100%;height:100%;background:#0b1224;color:#fff;font-fam
 .t .bar{position:absolute;left:0;top:0;width:100%;height:6px}
 .t.on{border-color:#fff}
 .i{font-size:60px;line-height:70px;margin-bottom:14px}
-#panel{display:none;position:absolute;left:96px;top:300px;width:1000px;background:rgba(8,12,26,.82);border-radius:20px;padding:24px 32px}
-.ph{font-size:34px;font-weight:bold;margin-bottom:14px}
-.row{font-size:26px;padding:12px 18px;margin:6px 0;border:3px solid transparent;border-radius:12px}
+#panel{display:none;position:absolute;left:96px;top:276px;width:1000px;background:rgba(8,12,26,.82);border-radius:20px;padding:18px 32px}
+.more{font-size:18px;line-height:20px;height:20px;text-align:center;color:rgba(255,255,255,.6)}
+.ph{font-size:30px;font-weight:bold;margin-bottom:4px}
+.row{font-size:24px;padding:8px 18px;margin:4px 0;border:3px solid transparent;border-radius:12px}
 .row.on{background:rgba(255,255,255,.08)}
 .rl{display:inline-block;width:520px}.rv{color:rgba(255,255,255,.7)}
 .opts{margin-top:10px}.op{display:inline-block;padding:6px 16px;margin-right:10px;border-radius:8px;background:rgba(255,255,255,.12);font-size:24px}
 #hint{position:absolute;left:96px;bottom:56px;font-size:22px;color:rgba(255,255,255,.7)}
-#msg{position:absolute;right:96px;top:72px;font-size:26px;color:rgba(255,255,255,.9);max-width:700px;text-align:right}
-#pv{display:none;position:absolute;right:96px;bottom:96px;width:480px;height:270px;border:3px solid rgba(255,255,255,.8);border-radius:8px;overflow:hidden;background:#000}
+#msg{position:absolute;right:64px;top:72px;font-size:24px;color:rgba(255,255,255,.9);max-width:300px;text-align:right}
+#pvf{display:none;position:absolute;left:497px;top:61px;width:326px;height:186px;border:3px solid rgba(255,255,255,.7)}
+#pv{position:absolute;left:500px;top:64px;width:320px;height:180px;margin:0;padding:0;border:0}
 </style></head><body>
-<img id="bg" alt=""><div id="scrim"></div><div id="scrim2"></div>
+<div id="bgp"></div>
 <div id="hi"></div><div id="clock"></div><div id="date"></div><div id="sleep"></div><div id="msg"></div>
-<div id="grid"></div><div id="panel"></div><div id="pv"></div>
+<div id="grid"></div><div id="panel"></div><div id="pvf"></div>
 <div id="hint">&#9668; &#9658; alegi &nbsp; OK deschide &nbsp; 1-7 direct &nbsp; Back = TV live</div>
-<script src="/app.js?v=7"></script>
+<script src="/app.js?v=8"></script>
 </body></html>
