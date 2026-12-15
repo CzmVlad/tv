@@ -1,7 +1,7 @@
 /* Meniu TV - ruleaza direct pe televizor (Vestel MB130, Chromium 53). Fara chei sau date personale. */
 (function () {
   'use strict';
-  var VERSION = 'v10';
+  var VERSION = 'v11';
   document.body.insertAdjacentHTML('beforeend', '<div id="bgp"></div><div id="hi"></div><div id="clock"></div><div id="date"></div><div id="sleep"></div><div id="msg"></div>' +
     '<div id="grid"></div><div id="panel"></div><div id="pvf"></div><div id="pvl"><b>&#9679;</b>LIVE TV</div><div id="ver"></div><div id="lastkey"></div>' +
     '<div id="hint">&#9668; &#9658; alegi &nbsp; OK deschide &nbsp; 1-7 direct &nbsp; Back = TV live</div>');
@@ -129,15 +129,15 @@
     // altfel TV-ul nu "decupeaza" imaginea (se aude, dar ramane negru)
     try {
       vb = oipfObjectFactory.createVideoBroadcastObject();
-      vb.id = 'pv';
+      placeHole(); vb.id = 'pv';
       vb.style.cssText = 'position:absolute;margin:0;padding:0;border:0;left:' + HOLE.x + 'px;top:' + HOLE.y + 'px;width:' + HOLE.w + 'px;height:' + HOLE.h + 'px';
       document.body.appendChild(vb);
       holeOn = true; layoutBg();
-      // ramele stau in afara imaginii: 2 px culoarea temei + umbra
+      // o singura linie de 2 px in culoarea temei, cu aceeasi rotunjire ca placile
       var f = document.getElementById('pvf'), lb = document.getElementById('pvl');
-      f.style.left = (HOLE.x - 2) + 'px'; f.style.top = (HOLE.y - 2) + 'px'; f.style.width = HOLE.w + 'px'; f.style.height = HOLE.h + 'px';
+      f.style.left = HOLE.x + 'px'; f.style.top = HOLE.y + 'px'; f.style.width = HOLE.w + 'px'; f.style.height = HOLE.h + 'px';
       f.style.borderColor = CFG.accent; f.style.display = 'block';
-      lb.style.left = HOLE.x + 'px'; lb.style.top = '6px'; lb.style.display = 'block';
+      lb.style.left = HOLE.x + 'px'; lb.style.top = (HOLE.y - 30) + 'px'; lb.style.display = 'block';
       vb.bindToCurrentChannel();
     } catch (e) { msg('Preview indisponibil'); stopPreview(); }
   }
@@ -189,7 +189,7 @@
     return [
       { label: 'Oprire automata TV', value: autoOffLabel(), opts: ['Oprit', '1 ora', '2 ore', '3 ore', '4 ore'],
         run: function (k) { setAutoOff(k); } },
-      { label: 'Setari complete TV', value: 'imagine, sunet, retea...', run: function () { location.href = 'browser://localTV/settings'; } },
+      { label: 'Setari complete TV', value: 'imagine, sunet', run: function () { location.href = 'browser://localTV/settings'; } },
       { label: 'Preview TV live langa ceas', value: CFG.preview ? 'pornit' : 'oprit',
         run: function () { CFG.preview = !CFG.preview; save(); if (CFG.preview) startPreview(); else stopPreview(); } },
       { label: 'Fundal', value: (bgIdx + 1) + ' / ' + ALLBG.length, lr: function (d) { CFG.bg = ALLBG[(bgIdx + d + ALLBG.length) % ALLBG.length]; save(); applyBg(); } },
@@ -236,22 +236,36 @@
   // ---------- fundal + ceas ----------
   // fundalul e desenat din 4 bucati in jurul ferestrei de previzualizare: sub video nu trebuie sa fie nimic opac,
   // altfel TV-ul pune imaginea sub pagina si se vede doar sunetul
-  var BGP = document.getElementById('bgp'), pieces = [], HOLE = { x: 828, y: 45, w: 400, h: 225 } /* 16:9, marginea dreapta = marginea placilor, centrat pe ceas+data */, holeOn = false, bgSrc = '';
+  var BGP = document.getElementById('bgp'), pieces = [], HOLE = { x: 752, y: 64, w: 476, h: 268 } /* 16:9; stanga = placa 5, dreapta = placa Setari, sus = textul de salut; recalculat din placi in placeHole() */, RAD = 20, holeOn = false, bgSrc = '';
   var SW = 1280, SH = 720;
-  for (var pi = 0; pi < 4; pi++) { var pd = document.createElement('div'); pd.style.position = 'absolute'; BGP.appendChild(pd); pieces.push(pd); }
+  for (var pi = 0; pi < 8; pi++) { var pd = document.createElement('div'); pd.style.position = 'absolute'; BGP.appendChild(pd); pieces.push(pd); }
+  // fereastra se aliniaza cu placile reale: dreapta = marginea placii Setari, stanga = marginea unei placi (cat mai aproape de 476 px)
+  function placeHole() {
+    try {
+      var ts = grid.children; if (ts.length < 2) return;
+      var gl = grid.offsetLeft, right = gl + ts[ts.length - 1].offsetLeft + ts[ts.length - 1].offsetWidth, best = null;
+      for (var i = 0; i < ts.length; i++) { var w = right - (gl + ts[i].offsetLeft); if (w >= 380 && w <= 520 && (!best || Math.abs(w - 476) < Math.abs(best - 476))) best = w; }
+      if (!best) return;
+      HOLE.x = right - best; HOLE.w = best; HOLE.h = Math.round(best * 9 / 16); HOLE.y = document.getElementById('hi').offsetTop;
+    } catch (e) {}
+  }
+  function paintPiece(d, x, y, w, hh, mask) {
+    if (w <= 0 || hh <= 0) { d.style.display = 'none'; return; }
+    d.style.display = 'block'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.width = w + 'px'; d.style.height = hh + 'px';
+    d.style.backgroundColor = '#0b1224'; d.style.backgroundRepeat = 'no-repeat';
+    d.style.backgroundSize = SW + 'px 420px, ' + SW + 'px ' + SH + 'px, ' + SW + 'px ' + SH + 'px';
+    d.style.backgroundPosition = (-x) + 'px ' + (SH - 420 - y) + 'px, ' + (-x) + 'px ' + (-y) + 'px, ' + (-x) + 'px ' + (-y) + 'px';
+    d.style.backgroundImage = 'linear-gradient(to top,rgba(6,10,24,.7),rgba(6,10,24,0)), linear-gradient(to right,rgba(6,10,24,.6) 0%,rgba(6,10,24,.3) 55%,rgba(6,10,24,.15) 100%)' + (bgSrc ? ', url(' + bgSrc + ')' : '');
+    // colturile: opac doar in afara sfertului de cerc, ca imaginea TV sa para rotunjita ca placile
+    d.style.webkitMaskImage = mask ? 'radial-gradient(circle at ' + mask + ', transparent ' + (RAD - 0.5) + 'px, #000 ' + RAD + 'px)' : '';
+  }
   function layoutBg() {
     var h = HOLE, r = holeOn ? [[0, 0, SW, h.y], [0, h.y + h.h, SW, SH - h.y - h.h], [0, h.y, h.x, h.h], [h.x + h.w, h.y, SW - h.x - h.w, h.h]] : [[0, 0, SW, SH], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
     var base = holeOn ? 'transparent' : '#0b1224';
     document.documentElement.style.background = base; document.body.style.background = base;
-    for (var i = 0; i < 4; i++) {
-      var d = pieces[i], x = r[i][0], y = r[i][1], w = r[i][2], hh = r[i][3];
-      if (w <= 0 || hh <= 0) { d.style.display = 'none'; continue; }
-      d.style.display = 'block'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.width = w + 'px'; d.style.height = hh + 'px';
-      d.style.backgroundColor = '#0b1224'; d.style.backgroundRepeat = 'no-repeat';
-      d.style.backgroundSize = SW + 'px 420px, ' + SW + 'px ' + SH + 'px, ' + SW + 'px ' + SH + 'px';
-      d.style.backgroundPosition = (-x) + 'px ' + (SH - 420 - y) + 'px, ' + (-x) + 'px ' + (-y) + 'px, ' + (-x) + 'px ' + (-y) + 'px';
-      d.style.backgroundImage = 'linear-gradient(to top,rgba(6,10,24,.7),rgba(6,10,24,0)), linear-gradient(to right,rgba(6,10,24,.6) 0%,rgba(6,10,24,.3) 55%,rgba(6,10,24,.15) 100%)' + (bgSrc ? ', url(' + bgSrc + ')' : '');
-    }
+    for (var i = 0; i < 4; i++) paintPiece(pieces[i], r[i][0], r[i][1], r[i][2], r[i][3], '');
+    var c = [[h.x, h.y, '100% 100%'], [h.x + h.w - RAD, h.y, '0 100%'], [h.x, h.y + h.h - RAD, '100% 0'], [h.x + h.w - RAD, h.y + h.h - RAD, '0 0']];
+    for (var j = 0; j < 4; j++) { if (holeOn) paintPiece(pieces[4 + j], c[j][0], c[j][1], RAD, RAD, c[j][2]); else pieces[4 + j].style.display = 'none'; }
   }
   function applyBg() {
     var t = new Image(), src = bgUrl(CFG.bg);
