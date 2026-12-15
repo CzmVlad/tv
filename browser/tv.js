@@ -79,6 +79,7 @@
   // ---------- imaginea paginii (cadre trase pe rand, cu doua imagini ca sa nu clipeasca) ----------
   var lastInput = Date.now(), imgs = [$('f0'), $('f1')], front = 0, cid = String(Math.random()).slice(2, 10), frames = 0, fps = 0, lastFrameAt = 0, fseq = 0;
   function nextFrame() {
+    if (vmode) return;
     var im = imgs[1 - front], t0 = Date.now();
     im.onload = function () {
       imgs[front].className = ''; im.className = 'vis'; front = 1 - front; frames++; lastFrameAt = Date.now();
@@ -87,10 +88,96 @@
       var since = Date.now() - lastInput, wait = since < 2500 ? Math.max(0, 50 - (Date.now() - t0)) : since < 15000 ? 250 : 600;
       if (wait) setTimeout(nextFrame, wait); else nextFrame();
     };
-    im.onerror = function () { setTimeout(nextFrame, Date.now() - t0 > 15000 ? 50 : 1500); };
+    im.onerror = function () { if (vmode) return; setTimeout(nextFrame, Date.now() - t0 > 15000 ? 50 : 1500); };
     im.src = BASE + '/frame?c=' + cid + '&s=' + (++fseq) + '&tv=1';
   }
-  setInterval(function () { fps = frames / 2; frames = 0; if ($('stats').style.display === 'block') showStats(); }, 2000);
+
+  // ---------- mod video fluid: H.264 prin MediaSource, decodat hardware de televizor ----------
+  var vmode = false, vid = $('vid'), vs = null, CODECS = ['video/mp4; codecs="avc1.42C01F"', 'video/mp4; codecs="avc1.42E01F"'];
+  function videoCodec() {
+    if (!window.MediaSource || !window.fetch) return '';
+    for (var i = 0; i < CODECS.length; i++) try { if (MediaSource.isTypeSupported(CODECS[i])) return CODECS[i]; } catch (e) {}
+    return '';
+  }
+  function wantVideo() { try { return localStorage.getItem('tvbrowser.mode') !== 'img'; } catch (e) { return true; } }
+  function startVideo() {
+    var codec = videoCodec();
+    if (!codec) { vlog('fara MSE/H.264: raman pe imagini'); return false; }
+    vmode = true; $('view').className = 'video';
+    var ms = new MediaSource(), st = { ms: ms, q: [], sb: null, reader: null, dead: false, t0: Date.now(), lastT: -1, lastProg: Date.now(), dec0: 0 };
+    vs = st;
+    vid.src = URL.createObjectURL(ms);
+    ms.addEventListener('sourceopen', function () {
+      if (st.dead) return;
+      try { st.sb = ms.addSourceBuffer(codec); } catch (e) { return videoFail('addSourceBuffer: ' + e); }
+      st.sb.addEventListener('updateend', feed);
+      st.sb.addEventListener('error', function () { videoFail('SourceBuffer'); });
+      fetch(BASE + '/video?c=' + cid, (!BASE || qa) ? { mode: 'cors', headers: { 'X-TV': '1' } } : { mode: 'cors' }).then(function (r) {
+        if (!r.ok || !r.body) return videoFail('raspuns ' + r.status);
+        st.reader = r.body.getReader();
+        (function pump() {
+          st.reader.read().then(function (x) {
+            if (st.dead) return;
+            if (x.done) return videoFail('flux terminat');
+            st.q.push(x.value); feed(); pump();
+          }, function (e) { videoFail('citire: ' + e); });
+        })();
+      }, function (e) { videoFail('fetch: ' + e); });
+    });
+    function feed() {
+      var sb = st.sb; if (st.dead || !sb || sb.updating || !st.q.length) return;
+      var n = 0, i; for (i = 0; i < st.q.length; i++) n += st.q[i].length;
+      var buf = new Uint8Array(n), o = 0; for (i = 0; i < st.q.length; i++) { buf.set(st.q[i], o); o += st.q[i].length; }
+      st.q = [];
+      try { sb.appendBuffer(buf); } catch (e) { if (e.name === 'QuotaExceededError') trim(true); else videoFail('append: ' + e); }
+    }
+    function trim(force) {
+      var sb = st.sb; if (!sb || sb.updating) return;
+      var t = vid.currentTime; if (force || t > 20) try { sb.remove(0, Math.max(0, t - 8)); } catch (e) {}
+    }
+    st.trim = trim; st.feed = feed;
+    vid.play && vid.play();
+    return true;
+  }
+  function videoFail(why) {
+    if (!vs || vs.dead) return;
+    vlog('video oprit: ' + why);
+    vs.dead = true; try { vs.reader && vs.reader.cancel(); } catch (e) {}
+    try { vid.removeAttribute('src'); vid.load(); } catch (e) {}
+    vs = null; vmode = false; $('view').className = '';
+    videoFails++;
+    if (videoFails < 3 && wantVideo()) setTimeout(function () { if (!vmode && wantVideo() && !startVideo()) nextFrame(); }, 2000);
+    else { toast('Mod video indisponibil, folosesc imagini'); nextFrame(); }
+  }
+  var videoFails = 0;
+  function vlog(s) { cmd({ t: 'tvstat', s: s }); }
+  // tinem redarea la marginea "live": intarziere minima, iar memoria TV-ului nu creste
+  setInterval(function () {
+    var st = vs; if (!st || st.dead || !st.sb) return;
+    var b = vid.buffered, now = Date.now();
+    if (b.length) {
+      var end = b.end(b.length - 1);
+      if (end - vid.currentTime > 0.3 || vid.currentTime < b.start(b.length - 1)) vid.currentTime = Math.max(b.start(b.length - 1), end - 0.04);
+      if (vid.paused) try { vid.play(); } catch (e) {}
+    }
+    if (vid.currentTime !== st.lastT) { st.lastT = vid.currentTime; st.lastProg = now; }
+    else if (now - st.lastProg > 6000) videoFail('redarea nu avanseaza');
+    if (now - (st.trimAt || 0) > 10000) { st.trimAt = now; st.trim(false); }
+  }, 250);
+  function videoFps() { var d = vid.webkitDecodedFrameCount || 0, r = d - (vs ? vs.dec0 : 0); if (vs) vs.dec0 = d; return r; }
+  function setImageMode(img) {
+    try { localStorage.setItem('tvbrowser.mode', img ? 'img' : 'video'); } catch (e) {}
+    videoFails = 0;
+    if (img && vmode) { vs.dead = true; try { vs.reader && vs.reader.cancel(); } catch (e) {} try { vid.removeAttribute('src'); vid.load(); } catch (e) {} vs = null; vmode = false; $('view').className = ''; nextFrame(); }
+    else if (!img && !vmode) startVideo();
+  }
+  setInterval(function () { fps = vmode ? videoFps() / 2 : frames / 2; frames = 0; if ($('stats').style.display === 'block') showStats(); }, 2000);
+
+  setInterval(function () {
+    if (Date.now() - lastInput > 20000) return;
+    var lag = 0; try { var b = vid.buffered; if (vmode && b.length) lag = b.end(b.length - 1) - vid.currentTime; } catch (e) {}
+    cmd({ t: 'tvstat', s: (vmode ? 'video' : 'imagini') + ' ' + fps.toFixed(1) + ' cadre/s, comanda ' + rtt + ' ms' + (vmode ? ', intarziere ' + Math.round(lag * 1000) + ' ms, pierdute ' + (vid.webkitDroppedFrameCount || 0) : '') + ', coada ' + queue.length });
+  }, 15000);
 
   // ---------- starea browserului ----------
   var ST = { tabs: [], bm: [], url: '', zoom: 1.25, quality: 'rapid' }, stFails = 0, offT = null;
@@ -134,7 +221,7 @@
 
   // ---------- mesaje ----------
   function toast(s, ms) { $('tmsg').textContent = s; $('toast').style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { $('toast').style.display = 'none'; }, ms || 2500); }
-  function showStats() { $('stats').style.display = 'block'; $('stats').textContent = fps.toFixed(1) + ' cadre/s · comandă ' + rtt + ' ms · ' + Math.round(ST.zoom * 100) + '% · ' + (ST.quality === 'clar' ? 'Clar' : 'Rapid'); }
+  function showStats() { $('stats').style.display = 'block'; $('stats').textContent = fps.toFixed(1) + ' cadre/s · comandă ' + rtt + ' ms · ' + Math.round(ST.zoom * 100) + '% · ' + (ST.quality === 'clar' ? 'Clar' : 'Rapid') + (vmode ? ' · video' : ' · imagini'); }
 
   // ---------- cursor ----------
   var cx = 640, cy = 360, cur = $('cur'), ckind = 'a', sy = 0, my = 0, hoverEl = null;
@@ -345,6 +432,7 @@
         { l: 'Adresă sau căutare', sub: 'roșu', go: function () { openOsk('url', { v: ST.url }); } },
         { l: 'Zoom', val: '◄ ' + Math.round(ST.zoom * 100) + '% ►', lr: function (d) { cmd({ t: 'zoom', d: d }); } },
         { l: 'Calitate imagine', val: '◄ ' + (ST.quality === 'clar' ? 'Clar' : 'Rapid') + ' ►', lr: function () { cmd({ t: 'quality', q: ST.quality === 'clar' ? 'rapid' : 'clar' }); } },
+        { l: 'Mod imagine', val: '◄ ' + (vmode ? 'Video fluid' : 'Imagini') + ' ►', lr: function () { setImageMode(vmode); setTimeout(function () { if (panel.refresh) panel.refresh(); }, 300); } },
         { l: 'File deschise', sub: 'verde', go: openTabs },
         { l: 'Favorite', sub: 'galben', go: openFav },
         { l: 'Tastatură pentru câmpul din pagină', go: function () { cmd({ t: 'edit' }, function (e, j) { openOsk('page', j.edit || { v: '' }); }); } },
@@ -471,7 +559,7 @@
 
   // ---------- start ----------
   if (!onAcer && !BASE) { $('off').innerHTML = 'Browserul rapid nu este configurat pe acest televizor.<small>Lipsește adresa serverului de acasă (aceeași ca la Filme).</small>'; $('off').style.display = 'block'; }
-  drawCursor(); render(); if (onAcer || BASE) { pollState(); nextFrame(); }
+  drawCursor(); render(); if (onAcer || BASE) { pollState(); if (!(wantVideo() && startVideo())) nextFrame(); }
   try { if (!localStorage.getItem('tvbrowser.helped')) { localStorage.setItem('tvbrowser.helped', '1'); showHelp(); } else toast('Albastru = meniu · Roșu = adresă', 3500); } catch (e) {}
   window.__tvb = { at: function (x, y) { cx = x; cy = y; afterMove(); }, cmd: cmd, state: function () { return ST; }, cursor: function () { return { x: cx, y: cy, kind: ckind, sy: sy, fps: fps, rtt: rtt }; }, key: function (k, up) { (up ? function (e) { var d = DIRS[e.keyCode]; if (d) stopMove(d[0], d[1]); } : onKey)({ keyCode: k, preventDefault: function () {}, stopPropagation: function () {} }); } };
 })();
