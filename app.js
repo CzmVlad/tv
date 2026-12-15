@@ -1,9 +1,9 @@
 /* Meniu TV - ruleaza direct pe televizor (Vestel MB130, Chromium 53). Fara chei sau date personale. */
 (function () {
   'use strict';
-  var VERSION = 'v9';
+  var VERSION = 'v10';
   document.body.insertAdjacentHTML('beforeend', '<div id="bgp"></div><div id="hi"></div><div id="clock"></div><div id="date"></div><div id="sleep"></div><div id="msg"></div>' +
-    '<div id="grid"></div><div id="panel"></div><div id="pvf"></div><div id="ver"></div><div id="lastkey"></div>' +
+    '<div id="grid"></div><div id="panel"></div><div id="pvf"></div><div id="pvl"><b>&#9679;</b>LIVE TV</div><div id="ver"></div><div id="lastkey"></div>' +
     '<div id="hint">&#9668; &#9658; alegi &nbsp; OK deschide &nbsp; 1-7 direct &nbsp; Back = TV live</div>');
   document.getElementById('ver').textContent = VERSION;
 
@@ -130,15 +130,20 @@
     try {
       vb = oipfObjectFactory.createVideoBroadcastObject();
       vb.id = 'pv';
+      vb.style.cssText = 'position:absolute;margin:0;padding:0;border:0;left:' + HOLE.x + 'px;top:' + HOLE.y + 'px;width:' + HOLE.w + 'px;height:' + HOLE.h + 'px';
       document.body.appendChild(vb);
       holeOn = true; layoutBg();
-      document.getElementById('pvf').style.display = 'block';
+      // ramele stau in afara imaginii: 2 px culoarea temei + umbra
+      var f = document.getElementById('pvf'), lb = document.getElementById('pvl');
+      f.style.left = (HOLE.x - 2) + 'px'; f.style.top = (HOLE.y - 2) + 'px'; f.style.width = HOLE.w + 'px'; f.style.height = HOLE.h + 'px';
+      f.style.borderColor = CFG.accent; f.style.display = 'block';
+      lb.style.left = HOLE.x + 'px'; lb.style.top = '6px'; lb.style.display = 'block';
       vb.bindToCurrentChannel();
     } catch (e) { msg('Preview indisponibil'); stopPreview(); }
   }
   function stopPreview() {
     if (vb) { try { vb.stop(); } catch (e) {} try { vb.parentNode.removeChild(vb); } catch (e) {} vb = null; }
-    document.getElementById('pvf').style.display = 'none';
+    document.getElementById('pvf').style.display = 'none'; document.getElementById('pvl').style.display = 'none';
     holeOn = false; try { layoutBg(); } catch (e2) {}
   }
 
@@ -198,8 +203,8 @@
   var sub = -1; // index optiune in randul curent (pentru sleep)
   function paintSettings() {
     items = rows(); var h = '<div class="ph">Setari</div>';
-    // ecranul TV are 720 px: aratam doar 5 randuri in jurul celui selectat
-    var VIS = 5, st = Math.max(0, Math.min(sel - 2, items.length - VIS)), en = Math.min(items.length, st + VIS);
+    // ecranul TV are 720 px: aratam doar 4 randuri in jurul celui selectat
+    var VIS = 4, st = Math.max(0, Math.min(sel - 2, items.length - VIS)), en = Math.min(items.length, st + VIS);
     h += '<div class="more">' + (st > 0 ? '&#9650;' : '&nbsp;') + '</div>';
     for (var j = st; j < en; j++) {
       var it = items[j], on = j === sel;
@@ -231,7 +236,7 @@
   // ---------- fundal + ceas ----------
   // fundalul e desenat din 4 bucati in jurul ferestrei de previzualizare: sub video nu trebuie sa fie nimic opac,
   // altfel TV-ul pune imaginea sub pagina si se vede doar sunetul
-  var BGP = document.getElementById('bgp'), pieces = [], HOLE = { x: 500, y: 64, w: 320, h: 180 }, holeOn = false, bgSrc = '';
+  var BGP = document.getElementById('bgp'), pieces = [], HOLE = { x: 828, y: 45, w: 400, h: 225 } /* 16:9, marginea dreapta = marginea placilor, centrat pe ceas+data */, holeOn = false, bgSrc = '';
   var SW = 1280, SH = 720;
   for (var pi = 0; pi < 4; pi++) { var pd = document.createElement('div'); pd.style.position = 'absolute'; BGP.appendChild(pd); pieces.push(pd); }
   function layoutBg() {

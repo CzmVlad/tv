@@ -11,7 +11,7 @@ html,body{margin:0;width:100%;height:100%;background:#0b1224;color:#fff;font-fam
 .t .bar{position:absolute;left:0;top:0;width:100%;height:6px}
 .t.on{border-color:#fff}
 .i{font-size:60px;line-height:70px;margin-bottom:14px}
-#panel{display:none;position:absolute;left:96px;top:276px;width:1000px;background:rgba(8,12,26,.82);border-radius:20px;padding:18px 32px}
+#panel{display:none;position:absolute;left:96px;top:292px;width:1000px;background:rgba(8,12,26,.82);border-radius:20px;padding:18px 32px}
 .more{font-size:18px;line-height:20px;height:20px;text-align:center;color:rgba(255,255,255,.6)}
 .ph{font-size:30px;font-weight:bold;margin-bottom:4px}
 .row{font-size:24px;padding:8px 18px;margin:4px 0;border:3px solid transparent;border-radius:12px}
@@ -19,8 +19,9 @@ html,body{margin:0;width:100%;height:100%;background:#0b1224;color:#fff;font-fam
 .rl{display:inline-block;width:520px}.rv{color:rgba(255,255,255,.7)}
 .opts{margin-top:10px}.op{display:inline-block;padding:6px 16px;margin-right:10px;border-radius:8px;background:rgba(255,255,255,.12);font-size:24px}
 #hint{position:absolute;left:96px;bottom:56px;font-size:22px;color:rgba(255,255,255,.7)}
-#msg{position:absolute;right:64px;top:72px;font-size:24px;color:rgba(255,255,255,.9);max-width:300px;text-align:right}
-#pvf{display:none;position:absolute;left:497px;top:61px;width:326px;height:186px;border:3px solid rgba(255,255,255,.7)}
-#pv{position:absolute;left:500px;top:64px;width:320px;height:180px;margin:0;padding:0;border:0}
+#msg{position:absolute;right:52px;bottom:56px;font-size:24px;color:rgba(255,255,255,.9);max-width:300px;text-align:right}
+#pvf{display:none;position:absolute;border:2px solid #aeb8cc;border-radius:12px;box-shadow:0 0 0 6px rgba(8,12,26,.6),0 12px 36px rgba(0,0,0,.6)}
+#pvl{display:none;position:absolute;font-size:16px;font-weight:bold;letter-spacing:2px;color:#fff;background:rgba(8,12,26,.75);padding:3px 10px;border-radius:6px}
+#pvl b{color:#ff4d4d;margin-right:6px}
 #ver{position:absolute;left:24px;top:16px;font-size:16px;color:rgba(255,255,255,.45)}
 #lastkey{position:absolute;left:0;width:100%;bottom:20px;text-align:center;font-size:22px;color:#ffd27a}
