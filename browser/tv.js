@@ -58,7 +58,10 @@
     x.send(body || null);
   }
   function cmd(o, cb) {
-    if (o.t === 'move' && queue.length && queue[queue.length - 1].o.t === 'move') queue[queue.length - 1] = { o: o, cb: cb };
+    var last = queue.length ? queue[queue.length - 1].o : null;
+    if (o.t === 'move' && last && last.t === 'move') queue[queue.length - 1] = { o: o, cb: cb };
+    else if (o.t === 'scroll' && last && last.t === 'scroll' && !o.page && !last.page) { last.dx += o.dx; last.dy += o.dy; } // derulari adunate, nu puse la coada
+    else if (queue.length > 30) return; // Acer-ul nu tine pasul: nu mai adunam comenzi
     else queue.push({ o: o, cb: cb });
     pump();
   }
@@ -74,12 +77,15 @@
   }
 
   // ---------- imaginea paginii (cadre trase pe rand, cu doua imagini ca sa nu clipeasca) ----------
-  var imgs = [$('f0'), $('f1')], front = 0, cid = String(Math.random()).slice(2, 10), frames = 0, fps = 0, lastFrameAt = 0, fseq = 0;
+  var lastInput = Date.now(), imgs = [$('f0'), $('f1')], front = 0, cid = String(Math.random()).slice(2, 10), frames = 0, fps = 0, lastFrameAt = 0, fseq = 0;
   function nextFrame() {
     var im = imgs[1 - front], t0 = Date.now();
     im.onload = function () {
       imgs[front].className = ''; im.className = 'vis'; front = 1 - front; frames++; lastFrameAt = Date.now();
-      online(true); nextFrame();
+      online(true);
+      // TV-ul are procesor slab: la pagini animate decodarea continua il incetineste. Rar cand nu folosesti telecomanda.
+      var since = Date.now() - lastInput, wait = since < 2500 ? Math.max(0, 50 - (Date.now() - t0)) : since < 15000 ? 250 : 600;
+      if (wait) setTimeout(nextFrame, wait); else nextFrame();
     };
     im.onerror = function () { setTimeout(nextFrame, Date.now() - t0 > 15000 ? 50 : 1500); };
     im.src = BASE + '/frame?c=' + cid + '&s=' + (++fseq) + '&tv=1';
@@ -133,7 +139,8 @@
   // ---------- cursor ----------
   var cx = 640, cy = 360, cur = $('cur'), ckind = 'a', sy = 0, my = 0, hoverEl = null;
   function drawCursor() {
-    var t = 'translate(' + Math.round(cx) + 'px,' + Math.round(cy) + 'px)';
+    var t = 'translate(' + Math.round(cx) + 'px,' + Math.round(cy) + 'px)', tr = 'transform ' + smooth + 'ms linear';
+    cur.style.transition = tr; cur.style.webkitTransition = '-webkit-' + tr;
     cur.style.transform = cur.style.webkitTransform = t;
   }
   function setKind(k) { if (k && k !== ckind) { ckind = k; cur.className = k === 'h' ? 'h' : k === 't' ? 't' : ''; } }
@@ -162,41 +169,26 @@
     }
   }
   // miscare: o apasare scurta = pas mic; tinut apasat = alunecare cu accelerare
-  // Telecomanda Vestel poate trimite keyup dupa FIECARE repetare: o apasare tinuta = sir de keydown/keyup.
-  // De aceea miscarea continua cat timp vin keydown-uri in aceeasi directie (accelerarea se pastreaza),
-  // iar keyup doar o pune pe pauza; daca nu mai vine nimic in fereastra de gratie, miscarea se termina.
-  var mv = null, repGap = 0, pairMode = false, raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
-  var lastScroll = 0;
-  function grace() { return repGap ? Math.max(250, Math.min(700, repGap * 2.2)) : 400; }
+  // Miscarea urmeaza STRICT apasarile primite: fiecare keydown (inclusiv repetarile cand tii apasat) = un pas.
+  // Pasul creste cu durata seriei (accelerare); keyup e ignorat, deci nu exista alunecare sau revenire dupa eliberare.
+  // Netezirea o face o tranzitie CSS scurta pe cursor, egala cu intervalul dintre repetari.
+  var run = null, repGap = 120, lastScroll = 0;
   function startMove(dx, dy) {
-    var now = Date.now();
-    if (mv && mv.dx === dx && mv.dy === dy && now - mv.lastKey < grace()) {
-      var g = now - mv.lastKey; if (g > 15) repGap = repGap ? repGap * 0.7 + g * 0.3 : g;
-      if (mv.up) pairMode = true; // keyup intre repetari: telecomanda trimite perechi
-      mv.lastKey = now; mv.reps++; mv.up = 0; return;
+    var now = Date.now(), g;
+    if (run && run.dx === dx && run.dy === dy && (g = now - run.last) < 450) {
+      if (g > 15) repGap = repGap * 0.7 + g * 0.3;
+      run.last = now; run.n++;
+    } else {
+      if (run && run.n > 2) cmd({ t: 'keylog', k: 'serie', m: run.n + ' rep ' + Math.round(repGap) + 'ms', h: true });
+      run = { dx: dx, dy: dy, t0: now, last: now, n: 0, scrolled: false, fromView: inView(), atTop: cy <= TOP + 3 };
     }
-    mv = { dx: dx, dy: dy, t0: now, lastKey: now, reps: 0, prev: now, up: 0, scrolled: false, fromView: inView(), atTop: cy <= TOP + 3 };
-    step(dx * 16, dy * 16, true);
-    raf(loop);
+    var secs = (now - run.t0) / 1000, speed = run.n === 0 ? 0 : 300 + 1400 * Math.min(Math.max(0, secs - 0.2), 1.1);
+    var px = run.n === 0 ? 16 : Math.max(16, speed * Math.min(Math.max(repGap, 40), 250) / 1000);
+    smooth = run.n === 0 ? 70 : Math.round(Math.min(Math.max(repGap, 40), 250));
+    step(dx * px, dy * px, run.n === 0, speed || 300);
   }
-  function stopMove(dx, dy) { if (mv && mv.dx === dx && mv.dy === dy && !mv.up) { mv.up = Date.now(); mv.upX = cx; mv.upY = cy; } }
-  function loop() {
-    if (!mv) return;
-    var now = Date.now(), held = (now - mv.t0) / 1000;
-    if (now - mv.lastKey > grace() && (mv.up || now - mv.lastKey > 1200)) {
-      // eliberare confirmata: anulam alunecarea facuta dupa keyup (cat asteptam o eventuala repetare)
-      if (mv.up && pairMode && mv.reps > 0) { cx = mv.upX; cy = mv.upY; afterMove(); }
-      mv = null; return;
-    }
-    var coast = pairMode && mv.up && now - mv.up < (repGap || 150) * 1.3;
-    var moving = (!mv.up || coast) && (mv.reps > 0 || held > 0.35);
-    if (moving) {
-      var v = 250 + 1500 * Math.min(Math.max(0, held - 0.25), 1.2), dt = Math.min(50, now - mv.prev) / 1000;
-      step(mv.dx * v * dt, mv.dy * v * dt, false, v);
-    }
-    if (mv) mv.prev = now;
-    raf(loop);
-  }
+  function stopMove() {}
+  var smooth = 70;
   function step(ddx, ddy, first, v) {
     var nx = cx + ddx, ny = cy + ddy, now = Date.now();
     // margini: deruleaza pagina in loc sa iesim din ea
@@ -204,9 +196,9 @@
       var p = rel(), amt = Math.max(70, Math.min(600, (v || 400) * 0.5));
       if (ddy > 0 && ny > H - 4) { ny = H - 4; if (now - lastScroll > 110) { lastScroll = now; scrollBy(0, first ? 120 : amt); } }
       // apasare pornita chiar de pe marginea de sus: intra in bara (adresa, file, butoane)
-      if (ddy < 0 && ny < TOP + 2 && mv && mv.fromView && !mv.atTop) {
-        if (sy > 0) { ny = TOP + 2; mv.scrolled = true; if (now - lastScroll > 110) { lastScroll = now; scrollBy(0, -(first ? 120 : amt)); } }
-        else if (mv.scrolled) ny = TOP + 2; // a derulat pana sus in aceasta apasare: nu intra in bara
+      if (ddy < 0 && ny < TOP + 2 && run && run.fromView && !run.atTop) {
+        if (sy > 0) { ny = TOP + 2; run.scrolled = true; if (now - lastScroll > 110) { lastScroll = now; scrollBy(0, -(first ? 120 : amt)); } }
+        else if (run.scrolled) ny = TOP + 2; // a derulat pana sus in aceasta apasare: nu intra in bara
       }
       if (ddx > 0 && nx > W - 4 && now - lastScroll > 110) { lastScroll = now; scrollBy(first ? 100 : amt, 0); }
       if (ddx < 0 && nx < 2 && now - lastScroll > 110) { lastScroll = now; scrollBy(-(first ? 100 : amt), 0); }
@@ -424,6 +416,7 @@
     lastLogged = k;
   }
   function onKey(e) {
+    lastInput = Date.now();
     var k = e.keyCode, h = onKey2(e);
     if (e.type === 'keydown') showKey(k, h);
   }
