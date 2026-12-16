@@ -99,7 +99,7 @@
     for (var i = 0; i < CODECS.length; i++) try { if (MediaSource.isTypeSupported(CODECS[i])) return CODECS[i]; } catch (e) {}
     return '';
   }
-  function wantVideo() { try { return localStorage.getItem('tvbrowser.mode') !== 'img'; } catch (e) { return true; } }
+  function wantVideo() { try { return localStorage.getItem('tvbrowser.mode') === 'video'; } catch (e) { return false; } } // pe TV-ul real MSE nu a redat fluxul: implicit imagini
   function startVideo() {
     var codec = videoCodec();
     if (!codec) { vlog('fara MSE/H.264: raman pe imagini'); return false; }
@@ -146,7 +146,8 @@
     try { vid.removeAttribute('src'); vid.load(); } catch (e) {}
     vs = null; vmode = false; $('view').className = '';
     videoFails++;
-    if (videoFails < 3 && wantVideo()) setTimeout(function () { if (!vmode && wantVideo() && !startVideo()) nextFrame(); }, 2000);
+    if (why === 'redarea nu avanseaza') { try { localStorage.setItem('tvbrowser.mode', 'img'); } catch (e) {} } // nu mai incercam la fiecare pornire
+    if (videoFails < 2 && wantVideo()) setTimeout(function () { if (!vmode && wantVideo() && !startVideo()) nextFrame(); }, 2000);
     else { toast('Mod video indisponibil, folosesc imagini'); nextFrame(); }
   }
   var videoFails = 0;
@@ -161,7 +162,7 @@
       if (vid.paused) try { vid.play(); } catch (e) {}
     }
     if (vid.currentTime !== st.lastT) { st.lastT = vid.currentTime; st.lastProg = now; }
-    else if (now - st.lastProg > 6000) videoFail('redarea nu avanseaza');
+    else if (now - st.lastProg > 4000) videoFail('redarea nu avanseaza');
     if (now - (st.trimAt || 0) > 10000) { st.trimAt = now; st.trim(false); }
   }, 250);
   function videoFps() { var d = vid.webkitDecodedFrameCount || 0, r = d - (vs ? vs.dec0 : 0); if (vs) vs.dec0 = d; return r; }
